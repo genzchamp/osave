@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>osave Clip Studio</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header><strong>◉ osave</strong><span>Local Clip Studio</span></header>
+  <main>
+    <section class="intro"><small>CREATOR WORKSPACE</small><h1>Find clips in long videos</h1>
+      <p>Select a recording, find suggested highlights and export vertical clips with captions. Processing stays on this computer.</p></section>
+    <section class="card">
+      <h2>1. Select your video</h2>
+      <label>Video file, up to 2 GiB<input id="file" type="file" accept="video/*"></label>
+      <video id="source" controls playsinline hidden></video>
+      <button id="analyze" disabled>Find highlights</button>
+      <p id="status" role="status" aria-live="polite">Select a video to begin.</p>
+      <small>The first run downloads a speech model. Processing time depends on your computer.</small>
+    </section>
+    <section class="card" id="resultsPanel" hidden>
+      <h2>2. Review suggested clips</h2>
+      <p>Choose a suggestion, preview it and adjust the times. Suggestions use a simple scoring system.</p>
+      <div id="suggestions"></div>
+      <form id="exportForm">
+        <div class="times">
+          <label>Start (seconds)<input id="start" type="number" min="0" step="0.01" required></label>
+          <label>End (seconds)<input id="end" type="number" min="1" step="0.01" required></label>
+        </div>
+        <button id="preview" type="button" class="secondary">Preview selection</button>
+        <label>Vertical layout<select id="layout"><option value="fit">Fit full video with dark padding</option><option value="crop">Center crop</option></select></label>
+        <label class="check"><input id="captions" type="checkbox" checked> Burn speech captions into video</label>
+        <button id="export">Export vertical MP4</button>
+      </form>
+      <a id="download" hidden>Download clip</a>
+    </section>
+  </main>
+</body>
+</html>
