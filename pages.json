@@ -1,0 +1,72 @@
+[
+  [
+    "tiktok-safe-zone",
+    "TikTok Safe Zone Checker",
+    "tiktok",
+    "Check where your text sits before posting to TikTok.",
+    "Keep important text away from the right-side controls and the caption area near the bottom."
+  ],
+  [
+    "reels-safe-zone",
+    "Instagram Reels Safe Zone Preview",
+    "reels",
+    "Preview approximate Reels interface areas over your clip.",
+    "Check your cover and on-screen text against the right-side controls and lower caption area."
+  ],
+  [
+    "shorts-safe-zone",
+    "YouTube Shorts Safe Area Guide",
+    "shorts",
+    "Check text placement for a vertical YouTube Short.",
+    "Leave room for the title, channel information and controls. Preview again in YouTube before publishing."
+  ],
+  [
+    "mp4-cover-frame",
+    "Extract a Cover Frame From MP4",
+    "cover",
+    "Save a still image from a video directly in your browser.",
+    "Choose a video, scrub to a clear moment and save the frame as a JPG. Export size is capped at 1280 pixels on the longest edge."
+  ],
+  [
+    "tiktok-cover-grabber",
+    "TikTok Cover Frame Grabber",
+    "cover",
+    "Pick a clear frame for your next TikTok cover.",
+    "Look for a frame with a clear subject. TikTok may crop the cover differently in profile views."
+  ],
+  [
+    "reels-cover-extractor",
+    "Instagram Reels Cover Frame Extractor",
+    "cover",
+    "Extract a still from your own Reels video locally.",
+    "Choose a frame with a clear focal point and check how it will look when cropped on your profile."
+  ],
+  [
+    "video-crop-preview",
+    "Short Video Crop Preview",
+    "crop",
+    "Preview vertical, square and landscape crops.",
+    "The preview uses a centered crop. Move important subjects toward the center if they disappear at the edges."
+  ],
+  [
+    "tiktok-hook-generator",
+    "TikTok Hook Generator",
+    "hook",
+    "Draft opening lines for a short TikTok video.",
+    "Start with a specific topic and make the opening promise match what your video actually delivers."
+  ],
+  [
+    "shorts-title-formatter",
+    "YouTube Shorts Title and Hook Builder",
+    "shorts-hook",
+    "Draft titles, hooks and relevant tags for Shorts.",
+    "Use a clear title that describes the payoff. Edit the drafts to match your audience before posting."
+  ],
+  [
+    "repurpose-checklist",
+    "Short Video Repurpose Checklist",
+    "checklist",
+    "Prepare a clip for TikTok, Reels and Shorts.",
+    "Review the checklist for each platform and keep a copy of your original video."
+  ]
+]

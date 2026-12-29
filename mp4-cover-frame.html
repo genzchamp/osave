@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Extract a Cover Frame From MP4 | osave</title>
+<meta name="description" content="Save a still image from a video directly in your browser.">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./app.js"></script>
+</head>
+<body data-tool="cover">
+<header class="top"><a class="brand" href="./index.html"><span class="mark">O</span> osave</a><span class="badge">Free browser tools</span></header>
+<main>
+<section class="intro"><div class="eyebrow">CREATOR WORKSPACE</div><h1>Extract a Cover Frame From MP4</h1><p>Save a still image from a video directly in your browser.</p></section>
+<nav class="tabs" aria-label="Tools">
+<button data-tab="video">Video studio</button><button data-tab="hooks">Hook builder</button><button data-tab="checklist">Checklist</button>
+</nav>
+<section id="videoPanel" class="panel">
+<div class="panelhead"><div><h2>Video studio</h2><p>Choose a video from your device to preview or capture a frame.</p></div></div>
+<div class="studio">
+<div class="controls">
+<label class="upload">Choose video<input id="file" type="file" accept="video/*"></label>
+<p id="status" role="status">Your video stays on this device.</p>
+<label>Platform guide<select id="platform"><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option><option value="none">Off</option></select></label>
+<label>Crop preview<select id="ratio"><option value="9/16">Vertical · 9:16</option><option value="1/1">Square · 1:1</option><option value="16/9">Landscape · 16:9</option></select></label>
+<label>Frame time <span id="time">0.0s</span><input id="seek" type="range" min="0" max="0" step="0.1" value="0" disabled></label>
+<button id="grab" disabled>Capture cover</button>
+<a id="download" class="action" download="osave-cover.jpg" hidden>Download JPG</a>
+<p class="note">Guides are approximate. Platform controls vary by device and change over time.</p>
+</div>
+<div><div id="stage" class="stage"><video id="video" playsinline preload="metadata"></video><div id="guide" class="guide"><span>Text area</span></div><div id="empty" class="empty">Video preview</div></div></div>
+</div>
+<img id="cover" alt="Captured cover frame" hidden><canvas id="canvas" hidden></canvas>
+</section>
+<section id="hooksPanel" class="panel" hidden>
+<h2>Hook builder</h2><p>Generate editable starting points using simple templates.</p>
+<form id="hookForm"><label>Video topic<input id="topic" required maxlength="180" placeholder="e.g. taking better night photos"></label>
+<label>Platform<select id="tone"><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option></select></label>
+<button>Generate drafts</button></form><div id="results" aria-live="polite"></div>
+</section>
+<section id="checklistPanel" class="panel" hidden><h2>Publishing checklist</h2><p>Tick each item as you prepare your post.</p><div id="checks"></div><button id="reset" class="secondary">Reset checklist</button></section>
+<section class="panel"><h2>Creator guides</h2><p>Choose a video, scrub to a clear moment and save the frame as a JPG. Export size is capped at 1280 pixels on the longest edge.</p><div class="links"><a href="./tiktok-safe-zone.html">TikTok Safe Zone Checker</a><a href="./reels-safe-zone.html">Instagram Reels Safe Zone Preview</a><a href="./shorts-safe-zone.html">YouTube Shorts Safe Area Guide</a><a href="./mp4-cover-frame.html">Extract a Cover Frame From MP4</a><a href="./tiktok-cover-grabber.html">TikTok Cover Frame Grabber</a><a href="./reels-cover-extractor.html">Instagram Reels Cover Frame Extractor</a><a href="./video-crop-preview.html">Short Video Crop Preview</a><a href="./tiktok-hook-generator.html">TikTok Hook Generator</a><a href="./shorts-title-formatter.html">YouTube Shorts Title and Hook Builder</a><a href="./repurpose-checklist.html">Short Video Repurpose Checklist</a></div></section>
+<button id="install" hidden>Install osave</button>
+</main>
+<footer>osave · Local browser tools · Check your platform preview before publishing.</footer>
+</body>
+</html>

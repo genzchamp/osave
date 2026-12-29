@@ -1,23 +1,50 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>osave — Short Video Creator Tools</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#101827;color:#f1f5f9;font:16px/1.55 system-ui,sans-serif}header,main,footer{max-width:980px;margin:auto;padding:18px}header{border-bottom:1px solid #31415a;font-size:1.5rem;font-weight:750;color:#68e3cd}h1{font-size:clamp(2rem,6vw,3.4rem);line-height:1.1;letter-spacing:-.04em}h2{margin-top:0}p,label,small{color:#b3c1d3}.card{background:#192438;border:1px solid #31415a;border-radius:16px;padding:20px;margin:16px 0}.row,nav{display:flex;flex-wrap:wrap;gap:10px}button,.download{background:#68e3cd;color:#10202b;border:0;border-radius:9px;padding:10px 15px;font:inherit;font-weight:650;cursor:pointer}button:disabled{opacity:.5}select,input,textarea{font:inherit;max-width:100%}select,textarea{background:#101827;color:white;border:1px solid #31415a;border-radius:8px;padding:9px}label{display:grid;gap:5px;margin:10px 0}.studio{display:grid;grid-template-columns:1fr minmax(160px,280px);gap:20px}.stage{position:relative;aspect-ratio:9/16;background:#080f1b;overflow:hidden;border-radius:12px;display:grid;place-items:center}.stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}.guide{position:absolute;inset:12% 18% 24% 6%;border:2px dashed #68e3cd;color:#68e3cd;font-size:.7rem;pointer-events:none}a{color:#68e3cd}nav a{border:1px solid #31415a;padding:7px 12px;border-radius:20px;text-decoration:none}img{max-width:100%;max-height:300px}[hidden]{display:none!important}#results p{padding:8px;border-bottom:1px solid #31415a}@media(max-width:560px){.studio{grid-template-columns:1fr}.stage{max-width:280px;margin:auto}}
-</style></head><body><header>◉ osave</header><main><small>CREATOR WORKSPACE</small><h1 id="title">Short Video Repurpose Kit</h1><p id="description">Preview safe areas, capture cover frames and draft hooks on your device.</p>
-<section class="card" id="videoPanel"><h2>Video studio</h2><div class="studio"><div><label>Choose a video<input id="file" type="file" accept="video/*"></label><p id="status">Your video stays on this device.</p><label>Platform guide<select id="platform"><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option><option value="off">Off</option></select></label><label>Crop preview<select id="ratio"><option>9/16</option><option>1/1</option><option>16/9</option></select></label><label>Frame time <span id="time">0.0s</span><input id="seek" type="range" min="0" max="0" step="0.1" disabled></label><div class="row"><button id="grab" disabled>Capture cover</button><a id="download" class="download" download="osave-cover.jpg" hidden>Download JPG</a></div><p><small>Guides are approximate. Crop is a preview. Capture exports the full frame.</small></p></div><div><div class="stage" id="stage"><video id="video" playsinline preload="metadata"></video><div class="guide" id="guide">Text area</div></div></div></div><canvas id="canvas" hidden></canvas><img id="cover" alt="Captured cover" hidden></section>
-<section class="card" id="hooks"><h2>Hook and caption builder</h2><form id="form"><label>Video topic<input id="topic" required maxlength="180" placeholder="e.g. better night photos"></label><button>Generate drafts</button></form><div id="results" aria-live="polite"></div></section>
-<section class="card" id="checklist"><h2>Publishing checklist</h2><div id="checks"></div></section><section class="card"><h2>Creator guides</h2><nav id="guides"></nav></section></main><footer>osave · Browser tools for creators</footer>
-<script>
-const $=id=>document.getElementById(id);
-const guides=[['tiktok-safe-zone','TikTok Safe Zone Checker','tiktok','Keep important text away from the right-side controls and lower caption area.'],['reels-safe-zone','Instagram Reels Safe Zone Preview','reels','Check your text against the Reels controls and caption area.'],['shorts-safe-zone','YouTube Shorts Safe Area Guide','shorts','Leave room for title and channel information.'],['mp4-cover-frame','Extract a Cover Frame From MP4','cover','Scrub to a clear frame and download it as a JPG.'],['tiktok-cover-grabber','TikTok Cover Frame Grabber','cover','Choose a frame with a clear subject and check the profile crop.'],['reels-cover-extractor','Instagram Reels Cover Frame Extractor','cover','Choose a clear frame and review its profile crop.'],['video-crop-preview','Short Video Crop Preview','crop','Compare centered vertical, square and landscape crops.'],['tiktok-hook-generator','TikTok Hook Generator','hook','Write a specific opening that matches your video.'],['shorts-title-formatter','YouTube Shorts Title and Hook Builder','hook','Edit your draft to describe the video clearly.'],['repurpose-checklist','Short Video Repurpose Checklist','checklist','Review each item before publishing.']];
-for(const [slug,title] of guides){const a=document.createElement('a');a.href='?guide='+slug;a.textContent=title;$('guides').append(a)}
-function route(){const g=guides.find(x=>x[0]===new URLSearchParams(location.search).get('guide'));if(!g)return;$('title').textContent=g[1];document.title=g[1]+' | osave';$('description').textContent=g[3];if(['tiktok','reels','shorts'].includes(g[2]))$('platform').value=g[2];if(['cover','crop'].includes(g[2]))$('platform').value='off';update();if(g[2]==='hook')$('hooks').scrollIntoView();if(g[2]==='checklist')$('checklist').scrollIntoView()}
-function update(){const zones={tiktok:'12% 18% 24% 6%',reels:'13% 16% 22% 6%',shorts:'11% 17% 21% 6%'};const z=zones[$('platform').value];$('guide').hidden=!z;if(z)$('guide').style.inset=z;$('stage').style.aspectRatio=$('ratio').value}
-$('platform').onchange=$('ratio').onchange=update;update();route();
-let videoUrl,imageUrl;const video=$('video');
-$('file').onchange=()=>{const f=$('file').files[0];if(!f)return;video.pause();if(videoUrl)URL.revokeObjectURL(videoUrl);if(imageUrl)URL.revokeObjectURL(imageUrl);$('cover').hidden=$('download').hidden=true;$('grab').disabled=$('seek').disabled=true;$('status').textContent='Loading video…';videoUrl=URL.createObjectURL(f);video.src=videoUrl};
-video.onloadeddata=()=>{if(!Number.isFinite(video.duration)||!video.videoWidth)return;$('seek').max=video.duration;$('seek').value=0;$('grab').disabled=$('seek').disabled=false;$('status').textContent='Ready. Capture exports the full frame up to 1280 px.'};video.onerror=()=>{$('status').textContent='Try a browser-supported MP4.'};
-$('seek').oninput=()=>{video.pause();video.currentTime=Number($('seek').value);$('time').textContent=video.currentTime.toFixed(1)+'s'};
-$('grab').onclick=()=>{if(video.seeking||!video.videoWidth)return;const c=$('canvas'),s=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight));c.width=Math.round(video.videoWidth*s);c.height=Math.round(video.videoHeight*s);c.getContext('2d').drawImage(video,0,0,c.width,c.height);c.toBlob(b=>{if(!b)return;if(imageUrl)URL.revokeObjectURL(imageUrl);imageUrl=URL.createObjectURL(b);$('cover').src=$('download').href=imageUrl;$('cover').hidden=$('download').hidden=false},'image/jpeg',.9)};
-$('form').onsubmit=e=>{e.preventDefault();const t=$('topic').value.trim();$('results').replaceChildren();for(const text of ['What I wish I knew about '+t,'A beginner’s guide to '+t,'Three things to know about '+t]){const p=document.createElement('p');p.textContent=text;$('results').append(p)}};
-for(const t of ['Review the opening','Check text placement','Choose a cover','Review captions and audio','Preview on the platform','Save the original clip']){const l=document.createElement('label');const c=document.createElement('input');c.type='checkbox';l.style.display='flex';l.append(c,document.createTextNode(t));$('checks').append(l)}
-</script></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#101827">
+<title>Short-Video Repurpose Kit | osave</title>
+<meta name="description" content="Preview safe areas, capture covers and draft hooks in your browser.">
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon-192.png">
+<link rel="stylesheet" href="./style.css">
+<script defer src="./app.js"></script>
+</head>
+<body data-tool="home">
+<header class="top"><a class="brand" href="./index.html"><span class="mark">O</span> osave</a><span class="badge">Free browser tools</span></header>
+<main>
+<section class="intro"><div class="eyebrow">CREATOR WORKSPACE</div><h1>Short-Video Repurpose Kit</h1><p>Preview safe areas, capture covers and draft hooks in your browser.</p></section>
+<nav class="tabs" aria-label="Tools">
+<button data-tab="video">Video studio</button><button data-tab="hooks">Hook builder</button><button data-tab="checklist">Checklist</button>
+</nav>
+<section id="videoPanel" class="panel">
+<div class="panelhead"><div><h2>Video studio</h2><p>Choose a video from your device to preview or capture a frame.</p></div></div>
+<div class="studio">
+<div class="controls">
+<label class="upload">Choose video<input id="file" type="file" accept="video/*"></label>
+<p id="status" role="status">Your video stays on this device.</p>
+<label>Platform guide<select id="platform"><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option><option value="none">Off</option></select></label>
+<label>Crop preview<select id="ratio"><option value="9/16">Vertical · 9:16</option><option value="1/1">Square · 1:1</option><option value="16/9">Landscape · 16:9</option></select></label>
+<label>Frame time <span id="time">0.0s</span><input id="seek" type="range" min="0" max="0" step="0.1" value="0" disabled></label>
+<button id="grab" disabled>Capture cover</button>
+<a id="download" class="action" download="osave-cover.jpg" hidden>Download JPG</a>
+<p class="note">Guides are approximate. Platform controls vary by device and change over time.</p>
+</div>
+<div><div id="stage" class="stage"><video id="video" playsinline preload="metadata"></video><div id="guide" class="guide"><span>Text area</span></div><div id="empty" class="empty">Video preview</div></div></div>
+</div>
+<img id="cover" alt="Captured cover frame" hidden><canvas id="canvas" hidden></canvas>
+</section>
+<section id="hooksPanel" class="panel" hidden>
+<h2>Hook builder</h2><p>Generate editable starting points using simple templates.</p>
+<form id="hookForm"><label>Video topic<input id="topic" required maxlength="180" placeholder="e.g. taking better night photos"></label>
+<label>Platform<select id="tone"><option value="tiktok">TikTok</option><option value="reels">Instagram Reels</option><option value="shorts">YouTube Shorts</option></select></label>
+<button>Generate drafts</button></form><div id="results" aria-live="polite"></div>
+</section>
+<section id="checklistPanel" class="panel" hidden><h2>Publishing checklist</h2><p>Tick each item as you prepare your post.</p><div id="checks"></div><button id="reset" class="secondary">Reset checklist</button></section>
+<section class="panel"><h2>Creator guides</h2><p>Explore the focused guides below.</p><div class="links"><a href="./tiktok-safe-zone.html">TikTok Safe Zone Checker</a><a href="./reels-safe-zone.html">Instagram Reels Safe Zone Preview</a><a href="./shorts-safe-zone.html">YouTube Shorts Safe Area Guide</a><a href="./mp4-cover-frame.html">Extract a Cover Frame From MP4</a><a href="./tiktok-cover-grabber.html">TikTok Cover Frame Grabber</a><a href="./reels-cover-extractor.html">Instagram Reels Cover Frame Extractor</a><a href="./video-crop-preview.html">Short Video Crop Preview</a><a href="./tiktok-hook-generator.html">TikTok Hook Generator</a><a href="./shorts-title-formatter.html">YouTube Shorts Title and Hook Builder</a><a href="./repurpose-checklist.html">Short Video Repurpose Checklist</a></div></section>
+<button id="install" hidden>Install osave</button>
+</main>
+<footer>osave · Local browser tools · Check your platform preview before publishing.</footer>
+</body>
+</html>
