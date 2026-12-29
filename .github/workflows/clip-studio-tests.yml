@@ -1,0 +1,22 @@
+name: Clip Studio tests
+on:
+  push:
+    paths:
+      - 'clip-studio/**'
+      - '.github/workflows/clip-studio-tests.yml'
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check Python and unit tests
+        working-directory: clip-studio
+        run: |
+          python -m compileall -q .
+          python -m unittest -v
+      - name: Check JavaScript syntax
+        run: node --check clip-studio/app.js
