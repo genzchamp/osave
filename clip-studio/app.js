@@ -1,6 +1,6 @@
 const $ = id => document.getElementById(id);
 let videoId, objectUrl, busy = false, previewEnd;
-function status(text) { $('status').textContent = text; }
+function setStatus(text) { $('status').textContent = text; }
 function setBusy(value) {
   busy = value;
   $('file').disabled = value;
@@ -23,7 +23,7 @@ async function waitJob(id) {
     const response = await fetch('/api/jobs/' + id);
     if (!response.ok) throw Error('The local server could not be reached.');
     const job = await response.json();
-    status(job.phase || job.status);
+    setStatus(job.phase || job.status);
     if (job.status === 'error') throw Error(job.error);
     if (job.status === 'done') return job.result;
   }
@@ -41,7 +41,7 @@ $('file').onchange = () => {
     $('source').removeAttribute('src');
   }
   $('analyze').disabled = !file;
-  status(file ? 'Ready to find highlights.' : 'Select a video to begin.');
+  setStatus(file ? 'Ready to find highlights.' : 'Select a video to begin.');
 };
 function choose(clip, button) {
   $('start').value = clip.start;
@@ -52,11 +52,11 @@ function choose(clip, button) {
 $('analyze').onclick = async () => {
   const file = $('file').files[0];
   if (!file) return;
-  if (file.size > 2 * 1024**3) { status('Choose a file smaller than 2 GiB.'); return; }
+  if (file.size > 2 * 1024**3) { setStatus('Choose a file smaller than 2 GiB.'); return; }
   setBusy(true);
   $('resultsPanel').hidden = $('download').hidden = true;
   try {
-    status('Copying video to the local workspace…');
+    setStatus('Copying video to the local workspace…');
     videoId = (await request('/api/upload', file, true)).video_id;
     const job = await request('/api/analyze', {video_id: videoId});
     const result = await waitJob(job.job_id);
@@ -73,8 +73,8 @@ $('analyze').onclick = async () => {
       if (i === 0) choose(clip, b);
     });
     $('resultsPanel').hidden = false;
-    status(result.clips.length ? 'Highlights ready. Review the suggestions below.' : 'No strong candidates found. Adjust the times manually.');
-  } catch (error) { status(error.message); }
+    setStatus(result.clips.length ? 'Highlights ready. Review the suggestions below.' : 'No strong candidates found. Adjust the times manually.');
+  } catch (error) { setStatus(error.message); }
   finally { setBusy(false); }
 };
 function interval() {
@@ -91,7 +91,7 @@ $('preview').onclick = async () => {
     previewEnd = end;
     $('source').currentTime = start;
     await $('source').play();
-  } catch (error) { status(error.message); }
+  } catch (error) { setStatus(error.message); }
 };
 $('source').ontimeupdate = () => {
   if (previewEnd != null && $('source').currentTime >= previewEnd) {
@@ -109,7 +109,7 @@ $('exportForm').onsubmit = async e => {
     const result = await waitJob(job.job_id);
     $('download').href = result.download;
     $('download').hidden = false;
-    status('Export ready. Download your clip below.');
-  } catch (error) { status(error.message); }
+    setStatus('Export ready. Download your clip below.');
+  } catch (error) { setStatus(error.message); }
   finally { setBusy(false); }
 };
