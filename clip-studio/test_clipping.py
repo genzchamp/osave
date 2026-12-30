@@ -1,9 +1,28 @@
 import unittest
 
-from clipping import ass_time, make_captions, suggest_clips, valid_interval, suggest_montage, valid_montage, visual_moments
+from clipping import ass_time, make_captions, suggest_clips, valid_interval, suggest_montage, valid_montage, visual_moments, valid_settings, plan_montage, plan_visual_montage
 
 
 class ClippingTests(unittest.TestCase):
+    def test_settings_and_targeted_plan(self):
+        self.assertTrue(valid_settings(30, 3))
+        self.assertFalse(valid_settings(121, 3))
+        self.assertFalse(valid_settings(30, 7))
+        self.assertFalse(valid_settings(float('nan'), 3))
+        segments = [{"start": i*20, "end": i*20+10,
+                     "text": "Camera battery performance improves with better screen brightness."}
+                    for i in range(4)]
+        result = plan_montage(segments, 80, 30, 3)
+        self.assertEqual(len(result), 3)
+        self.assertAlmostEqual(sum(m['end']-m['start'] for m in result), 30)
+        self.assertTrue(valid_montage(result, 80))
+
+    def test_visual_plan_uses_requested_length_and_count(self):
+        result = plan_visual_montage([10, 40, 70, 100], 120, 60, 3)
+        self.assertEqual(len(result), 3)
+        self.assertAlmostEqual(sum(m['end']-m['start'] for m in result), 60)
+        self.assertTrue(valid_montage(result, 120))
+
     def test_visual_moments_are_separated(self):
         result = visual_moments([1, 3, 20, 40], 50)
         self.assertEqual(len(result), 3)

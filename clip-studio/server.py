@@ -11,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from clipping import make_captions, suggest_clips, suggest_montage, valid_interval, valid_montage, visual_moments
+from clipping import make_captions, suggest_clips, valid_interval, valid_montage, valid_settings, plan_montage, plan_visual_montage
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / ".osave-data"
@@ -71,7 +71,31 @@ def start_job(fn):
     return job_id
 
 
-def analyze(video_id):
+def build_plan(job_id, source, target, count):
+    path = source.parent / "analysis.json"
+    analysis = json.loads(path.read_text(encoding="utf-8"))
+    duration = analysis["duration"]
+    montage = plan_montage(analysis["segments"], duration, target, count)
+    basis = "speech"
+    if len(montage) < count:
+        job_update(job_id, phase="Looking for visual scene changes")
+        if "cuts" not in analysis:
+            analysis["cuts"] = detect_visual_changes(source)
+            path.write_text(json.dumps(analysis, ensure_ascii=False), encoding="utf-8")
+        visual = plan_visual_montage(analysis["cuts"], duration, target, count)
+        if len(visual) > len(montage):
+            montage, basis = visual, "visual"
+    return {"montage": montage, "montage_basis": basis, "duration": duration}
+
+
+def video_filter(layout, resolution):
+    width, height = (720, 1280) if resolution == "720" else (1080, 1920)
+    if layout == "crop":
+        return f"scale={width}:{height}:force_original_aspect_ratio=increase,crop={width}:{height},setsar=1"
+    return f"scale={width}:{height}:force_original_aspect_ratio=decrease,pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1"
+
+
+def analyze(video_id, target=30, count=3):
     def task(job_id):
         global MODEL
         source = VIDEOS[video_id]
@@ -93,20 +117,12 @@ def analyze(video_id):
             segments.append({"start": float(s.start), "end": float(s.end), "text": s.text.strip()})
         duration = float(info.duration)
         clips = suggest_clips(segments)
-        montage = suggest_montage(segments, duration)
-        montage_basis = "speech"
-        if not montage:
-            montage_basis = "visual"
-            job_update(job_id, phase="Looking for visual scene changes")
-            cuts = detect_visual_changes(source)
-            montage = visual_moments(cuts, duration)
         (folder / "analysis.json").write_text(json.dumps({"duration": duration, "segments": segments}, ensure_ascii=False), encoding="utf-8")
-        return {"duration": duration, "language": info.language, "clips": clips,
-                "montage": montage, "montage_basis": montage_basis}
+        return {"language": info.language, "clips": clips, **build_plan(job_id, source, target, count)}
     return task
 
 
-def render(video_id, start, end, layout, captions):
+def render(video_id, start, end, layout, captions, resolution="720"):
     def task(job_id):
         source = VIDEOS[video_id]
         analysis = json.loads((source.parent / "analysis.json").read_text(encoding="utf-8"))
@@ -114,10 +130,7 @@ def render(video_id, start, end, layout, captions):
             raise ValueError("Choose a valid clip between 1 and 120 seconds.")
         folder = DATA / job_id
         folder.mkdir()
-        if layout == "crop":
-            vf = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1"
-        else:
-            vf = "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        vf = video_filter(layout, resolution)
         if captions:
             (folder / "captions.ass").write_text(make_captions(analysis["segments"], start, end), encoding="utf-8")
             vf += ",subtitles=captions.ass"
@@ -130,7 +143,7 @@ def render(video_id, start, end, layout, captions):
     return task
 
 
-def render_montage(video_id, ranges, layout, captions):
+def render_montage(video_id, ranges, layout, captions, resolution="720"):
     def task(job_id):
         source = VIDEOS[video_id]
         analysis = json.loads((source.parent / "analysis.json").read_text(encoding="utf-8"))
@@ -138,10 +151,7 @@ def render_montage(video_id, ranges, layout, captions):
             raise ValueError("Choose 2–6 non-overlapping moments, up to 120 seconds total.")
         folder = DATA / job_id
         folder.mkdir()
-        if layout == "crop":
-            base = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1"
-        else:
-            base = "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        base = video_filter(layout, resolution)
         names = []
         for i, part in enumerate(ranges):
             start, end = float(part["start"]), float(part["end"])
@@ -230,20 +240,30 @@ class Handler(BaseHTTPRequestHandler):
             video_id = data.get("video_id")
             if video_id not in VIDEOS:
                 raise ValueError("Choose and upload a video first.")
-            if route == "/api/analyze":
-                job_id = start_job(analyze(video_id))
+            if route in ("/api/analyze", "/api/plan"):
+                target, count = data.get("target_seconds", 30), data.get("moment_count", 3)
+                if not valid_settings(target, count):
+                    raise ValueError("Choose 10–120 seconds and 2–6 moments.")
+                if route == "/api/analyze":
+                    job_id = start_job(analyze(video_id, target, count))
+                else:
+                    source = VIDEOS[video_id]
+                    job_id = start_job(lambda job: build_plan(job, source, target, count))
             elif route in ("/api/render", "/api/montage"):
                 layout = data.get("layout", "fit")
+                resolution = data.get("resolution", "720")
+                if resolution not in ("720", "1080"):
+                    raise ValueError("Choose 720 or 1080 vertical resolution.")
                 if layout not in ("fit", "crop"):
                     raise ValueError("Choose fit or crop.")
                 if route == "/api/montage":
                     ranges = data["ranges"]
                     if not isinstance(ranges, list) or not 2 <= len(ranges) <= 6:
                         raise ValueError("Choose 2–6 moments.")
-                    job_id = start_job(render_montage(video_id, ranges, layout, bool(data.get("captions", True))))
+                    job_id = start_job(render_montage(video_id, ranges, layout, bool(data.get("captions", True)), resolution))
                 else:
                     start, end = float(data["start"]), float(data["end"])
-                    job_id = start_job(render(video_id, start, end, layout, bool(data.get("captions", True))))
+                    job_id = start_job(render(video_id, start, end, layout, bool(data.get("captions", True)), resolution))
             else:
                 return self.send_json({"error": "Not found."}, 404)
             self.send_json({"job_id": job_id})

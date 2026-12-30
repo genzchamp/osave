@@ -8,6 +8,21 @@ function setBusy(value) {
   $('analyze').disabled = value || !$('file').files.length;
   $('export').disabled = value;
   $('exportMontage').disabled = value;
+  $('replan').disabled = value;
+  for (const id of ['targetLength','lengthUnit','momentCount','resolution','layout','captions']) $(id).disabled = value;
+}
+let previousUnit = 'seconds';
+$('lengthUnit').onchange = () => {
+  const unit = $('lengthUnit').value;
+  const seconds = Number($('targetLength').value) * (previousUnit === 'minutes' ? 60 : 1);
+  if (Number.isFinite(seconds) && seconds > 0) $('targetLength').value = unit === 'minutes' ? Number((seconds / 60).toFixed(4)) : Number(seconds.toFixed(2));
+  previousUnit = unit;
+};
+function settings() {
+  const target = Number($('targetLength').value) * ($('lengthUnit').value === 'minutes' ? 60 : 1);
+  const count = Number($('momentCount').value);
+  if (!Number.isFinite(target) || target < 10 || target > 120 || !Number.isInteger(count) || count < 2 || count > 6) throw Error('Choose 10–120 seconds (up to 2 minutes) and 2–6 moments.');
+  return {target_seconds:target, moment_count:count};
 }
 async function request(url, data, raw = false) {
   const response = await fetch(url, {
@@ -60,9 +75,10 @@ $('analyze').onclick = async () => {
   setBusy(true);
   $('resultsPanel').hidden = $('download').hidden = true;
   try {
+    const prefs = settings();
     setStatus('Copying video to the local workspace…');
     videoId = (await request('/api/upload', file, true)).video_id;
-    const job = await request('/api/analyze', {video_id: videoId});
+    const job = await request('/api/analyze', {video_id: videoId, ...prefs});
     const result = await waitJob(job.job_id);
     duration = result.duration;
     $('suggestions').replaceChildren();
@@ -79,8 +95,7 @@ $('analyze').onclick = async () => {
       if (i === 0) choose(clip, b);
     });
     $('resultsPanel').hidden = false;
-    moments = (result.montage || []).map(m => ({...m}));
-    $('montageHint').textContent = moments.length ? (result.montage_basis === 'visual' ? 'These moments surround visual changes. Review them for interest.' : 'Suggested moments share words about a topic. Review the cuts for meaning.') : 'No related moments found automatically. Add selections from the section above.';
+    showPlan(result, prefs);
     $('montagePanel').hidden = false;
     $('montageDownload').hidden = true;
     drawMoments();
@@ -89,9 +104,30 @@ $('analyze').onclick = async () => {
   finally { setBusy(false); }
 };
 
+function showPlan(result, prefs) {
+  moments = (result.montage || []).map(m => ({...m}));
+  const basis = result.montage_basis === 'visual' ? 'Visual scene changes' : 'Related speech';
+  $('montageHint').textContent = moments.length ? basis + ' suggested ' + moments.length + ' of ' + prefs.moment_count + ' moments. Review the cuts for meaning.' : 'No suitable moments found. Add selections from the section above.';
+  $('montageDownload').hidden = true;
+  drawMoments();
+}
+$('replan').onclick = async () => {
+  if (busy || !videoId) return;
+  try {
+    const prefs = settings();
+    setBusy(true);
+    const job = await request('/api/plan', {video_id:videoId, ...prefs});
+    const result = await waitJob(job.job_id);
+    showPlan(result, prefs);
+    setStatus('Updated moment suggestions.');
+  } catch (error) { setStatus(error.message); }
+  finally { setBusy(false); }
+};
+
 function drawMoments() {
   const container = $('moments');
   container.replaceChildren();
+  updateTotal();
   moments.forEach((m, i) => {
     const row = document.createElement('div');
     row.className = 'moment';
@@ -111,7 +147,7 @@ function drawMoments() {
       const input = document.createElement('input');
       input.type = 'number'; input.min = '0'; input.max = duration; input.step = '0.01';
       input.value = m[key];
-      input.oninput = () => { m[key] = input.value === '' ? NaN : Number(input.value); $('montageDownload').hidden = true; };
+      input.oninput = () => { m[key] = input.value === '' ? NaN : Number(input.value); $('montageDownload').hidden = true; updateTotal(); };
       label.append(input); times.append(label);
     }
     row.append(times);
@@ -133,10 +169,14 @@ function drawMoments() {
     container.append(row);
   });
 }
+function updateTotal() {
+  const total = moments.reduce((sum, m) => sum + m.end - m.start, 0);
+  $('momentTotal').textContent = Number.isFinite(total) ? moments.length + ' moments · ' + total.toFixed(1) + ' seconds total' : 'Check the moment times.';
+}
 function validateRanges(ranges, joined = true) {
   if (joined && (ranges.length < 2 || ranges.length > 6)) throw Error('Choose 2–6 moments.');
   if (ranges.some(m => !Number.isFinite(m.start) || !Number.isFinite(m.end) || m.start < 0 || m.end > duration + .05 || m.end-m.start < 1 || m.end-m.start > 120)) throw Error('Check the moment times. Each must be at least one second.');
-  if (ranges.reduce((sum, m) => sum + m.end-m.start, 0) > 120) throw Error('Joined video must be at most 120 seconds.');
+  if (ranges.reduce((sum, m) => sum + m.end-m.start, 0) > 120.05) throw Error('Joined video must be at most 120 seconds.');
   const sorted = [...ranges].sort((a,b) => a.start-b.start);
   if (sorted.some((m,i) => i && m.start < sorted[i-1].end)) throw Error('Moments must not overlap.');
 }
@@ -154,7 +194,7 @@ $('exportMontage').onclick = async () => {
   try {
     validateRanges(moments);
     setBusy(true); $('montageDownload').hidden = true;
-    const job = await request('/api/montage', {video_id:videoId, ranges:moments.map(({start,end}) => ({start,end})), layout:$('layout').value, captions:$('captions').checked});
+    const job = await request('/api/montage', {video_id:videoId, ranges:moments.map(({start,end}) => ({start,end})), layout:$('layout').value, resolution:$('resolution').value, captions:$('captions').checked});
     const result = await waitJob(job.job_id);
     $('montageDownload').href = result.download; $('montageDownload').hidden = false;
     setStatus('Joined video ready to download.');
@@ -189,7 +229,7 @@ $('exportForm').onsubmit = async e => {
     const range = interval();
     setBusy(true);
     $('download').hidden = true;
-    const job = await request('/api/render', {video_id:videoId, ...range, layout:$('layout').value, captions:$('captions').checked});
+    const job = await request('/api/render', {video_id:videoId, ...range, layout:$('layout').value, resolution:$('resolution').value, captions:$('captions').checked});
     const result = await waitJob(job.job_id);
     $('download').href = result.download;
     $('download').hidden = false;

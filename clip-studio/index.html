@@ -16,6 +16,15 @@
       <h2>1. Select your video</h2>
       <label>Video file, up to 2 GiB<input id="file" type="file" accept="video/*"></label>
       <video id="source" controls playsinline hidden></video>
+      <div class="times">
+        <label>Target video length<input id="targetLength" type="number" min="0.01" step="any" value="30" required></label>
+        <label>Length unit<select id="lengthUnit"><option value="seconds">Seconds</option><option value="minutes">Minutes</option></select></label>
+      </div>
+      <label>Number of moments<select id="momentCount"><option>2</option><option selected>3</option><option>4</option><option>5</option><option>6</option></select></label>
+      <small>Choose 10–120 seconds (up to 2 minutes). Suggested length may vary to keep speech complete.</small>
+      <label>Phone format · 9:16 vertical<select id="resolution"><option value="720">720 × 1280</option><option value="1080">1080 × 1920 (slower export)</option></select></label>
+      <label>Frame layout<select id="layout"><option value="fit">Fit full video with dark padding</option><option value="crop">Center crop to fill screen</option></select></label>
+      <label class="check"><input id="captions" type="checkbox" checked> Burn speech captions into video</label>
       <button id="analyze" disabled>Find highlights</button>
       <p id="status" role="status" aria-live="polite">Select a video to begin.</p>
       <small>The first run downloads a speech model. Processing time depends on your computer.</small>
@@ -31,8 +40,6 @@
         </div>
         <button id="preview" type="button" class="secondary">Preview selection</button>
         <button id="addMoment" type="button" class="secondary">Add selection to joined video</button>
-        <label>Vertical layout<select id="layout"><option value="fit">Fit full video with dark padding</option><option value="crop">Center crop</option></select></label>
-        <label class="check"><input id="captions" type="checkbox" checked> Burn speech captions into video</label>
         <button id="export">Export vertical MP4</button>
       </form>
       <a id="download" hidden>Download clip</a>
@@ -40,7 +47,10 @@
     <section class="card" id="montagePanel" hidden>
       <h2>3. Join different moments</h2>
       <p>Review the suggested moments or add your own above. Change the times and order before exporting. Use 2–6 moments, up to 120 seconds total.</p>
+      <button id="replan" type="button" class="secondary">Apply length and moment settings</button>
+      <small>Change the settings in section 1, then apply. This replaces the current moment list.</small>
       <p id="montageHint"></p>
+      <p id="momentTotal"></p>
       <div id="moments"></div>
       <button id="exportMontage" type="button">Export joined video</button>
       <p id="montageStatus" role="status" aria-live="polite"></p>

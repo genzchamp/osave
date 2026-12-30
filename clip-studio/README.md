@@ -14,9 +14,10 @@ Select a video, transcribe speech locally, rank candidate highlights and export 
 2. Install Python and FFmpeg if needed. In a new terminal, confirm `py -3.11 --version` and `ffmpeg -version` work.
 3. Double-click `start-windows.bat`. The first run creates a virtual environment and installs dependencies.
 4. Open http://127.0.0.1:8765 in your browser. Keep the terminal open while using the studio.
-5. Select a short test video and click **Find highlights**.
+5. Select a short test video. Choose a target length in seconds or minutes, 2–6 moments, and the 9:16 phone resolution. Click **Find highlights**.
 6. Under **Join different moments**, review the proposed moments, edit their times or order, and click **Export joined video**. If no moments are suggested, select a range above and click **Add selection to joined video**. Repeat for at least two ranges.
-7. Layout and caption settings above apply to both single clips and joined videos.
+7. To change the target or count after analysis, change the settings in section 1 and click **Apply length and moment settings**. This replaces the current list without transcribing again.
+8. Layout, resolution and caption settings apply to both single clips and joined videos. Choose 720 × 1280 or 1080 × 1920. The target is approximate and fewer moments may be available.
 
 Manual setup from this folder on Windows
 

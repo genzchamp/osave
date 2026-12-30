@@ -181,7 +181,7 @@ def valid_montage(ranges, duration):
         pairs = [(float(r["start"]), float(r["end"])) for r in ranges]
         if not all(valid_interval(a, b, duration) for a, b in pairs):
             return False
-        if sum(b-a for a, b in pairs) > 120:
+        if sum(b-a for a, b in pairs) > 120.05:
             return False
         ordered = sorted(pairs)
         return all(a >= previous_end for (_, previous_end), (a, _) in zip(ordered, ordered[1:]))
@@ -204,5 +204,97 @@ def visual_moments(cuts, duration, limit=5):
         result.append({"start": round(start, 2), "end": round(end, 2),
                        "text": "Visual change detected; review this scene."})
         if len(result) >= limit:
+            break
+    return result if len(result) >= 2 else []
+
+
+def plan_montage(segments, duration, target_seconds, count):
+    """Suggest up to count separated, sentence-aligned moments near the target length."""
+    if not valid_settings(target_seconds, count) or not math.isfinite(duration) or duration < 2:
+        return []
+    ideal = target_seconds / count
+    stop = set("the a an and or but to of in on at for is are was were it that this i you we they he she my your our so be with as by from have has do does not just like um uh what why how then there their about into will would can could".split())
+    def terms(text):
+        return set(w for w in re.findall(r"[^\W\d_]+", text.lower()) if len(w) > 2 and w not in stop)
+    clean = sorted((s for s in segments if s["text"].strip() and s["end"] > s["start"]), key=lambda s: s["start"])
+    candidates = []
+    for i, first in enumerate(clean):
+        # Avoid starting in the middle of a sentence when a previous segment continues it.
+        if i and clean[i-1]["end"] >= first["start"] - 1.2 and not re.search(r'[.!?]["”’\']?\s*$', clean[i-1]["text"]):
+            continue
+        text = ""
+        for j in range(i, len(clean)):
+            seg = clean[j]
+            length = seg["end"] - first["start"]
+            if length > max(ideal * 1.45, ideal + 3):
+                break
+            if j > i and seg["start"] - clean[j-1]["end"] > 3:
+                break
+            text += (" " if text else "") + seg["text"].strip()
+            if length < max(1.01, ideal * .55) or not re.search(r'[.!?]["”’\']?\s*$', text):
+                continue
+            tokens = terms(text)
+            if len(tokens) < 2:
+                continue
+            quality = -abs(length - ideal) / max(ideal, 1) * 3 + min(len(tokens), 20) / 20
+            if "?" in text:
+                quality += .3
+            candidates.append({"start": round(first["start"], 2), "end": round(seg["end"], 2),
+                               "text": text, "terms": tokens, "quality": quality})
+    candidates.sort(key=lambda c: c["quality"], reverse=True)
+    # Try several starting points to favor a coherent topic across the whole video.
+    best, best_score = [], float("-inf")
+    for seed in candidates[:40]:
+        selected = [seed]
+        topic = seed["terms"]
+        for _ in range(count - 1):
+            options = []
+            for c in candidates:
+                if any(c["start"] < s["end"] + 1 and c["end"] > s["start"] - 1 for s in selected):
+                    continue
+                shared = len(topic & c["terms"])
+                if shared < 1:
+                    continue
+                similarity = shared / math.sqrt(len(topic) * len(c["terms"]))
+                options.append((c["quality"] + 2 * similarity, c))
+            if not options:
+                break
+            selected.append(max(options, key=lambda pair: pair[0])[1])
+        length = sum(c["end"] - c["start"] for c in selected)
+        if length > 120:
+            continue
+        score = len(selected) * 10 + sum(c["quality"] for c in selected) - abs(length - target_seconds) / target_seconds
+        score += sum(len(topic & c["terms"]) / math.sqrt(len(topic) * len(c["terms"])) for c in selected[1:])
+        if score > best_score:
+            best, best_score = selected, score
+    if len(best) < 2:
+        return []
+    return [{k: c[k] for k in ("start", "end", "text")} for c in sorted(best, key=lambda c: c["start"])]
+
+
+def valid_settings(target_seconds, count):
+    return (isinstance(target_seconds, (int, float)) and not isinstance(target_seconds, bool)
+            and math.isfinite(target_seconds) and 10 <= target_seconds <= 120
+            and type(count) is int and 2 <= count <= 6)
+
+
+def plan_visual_montage(cuts, duration, target_seconds, count):
+    """Place equal-length suggestions around distinct visual changes."""
+    if not valid_settings(target_seconds, count) or not math.isfinite(duration):
+        return []
+    length = target_seconds / count
+    if duration < length:
+        return []
+    result = []
+    for cut in sorted(set(cuts)):
+        if not math.isfinite(cut) or not 0 < cut < duration:
+            continue
+        start = max(0, min(cut - length * .25, duration - length))
+        end = start + length
+        if any(start < m["end"] + 1 and end > m["start"] - 1 for m in result):
+            continue
+        result.append({"start": round(start, 2), "end": round(end, 2),
+                       "text": "Visual change detected; review this scene."})
+        if len(result) == count:
             break
     return result if len(result) >= 2 else []
