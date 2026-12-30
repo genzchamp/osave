@@ -1,11 +1,13 @@
 const $ = id => document.getElementById(id);
 let videoId, objectUrl, busy = false, previewEnd;
-function setStatus(text) { $('status').textContent = text; }
+let moments = [], duration = 0;
+function setStatus(text) { $('status').textContent = text; $('montageStatus').textContent = text; }
 function setBusy(value) {
   busy = value;
   $('file').disabled = value;
   $('analyze').disabled = value || !$('file').files.length;
   $('export').disabled = value;
+  $('exportMontage').disabled = value;
 }
 async function request(url, data, raw = false) {
   const response = await fetch(url, {
@@ -30,6 +32,8 @@ async function waitJob(id) {
 }
 $('file').onchange = () => {
   videoId = null;
+  moments = [];
+  $('montagePanel').hidden = $('montageDownload').hidden = true;
   $('resultsPanel').hidden = $('download').hidden = true;
   if (objectUrl) URL.revokeObjectURL(objectUrl);
   const file = $('file').files[0];
@@ -60,6 +64,7 @@ $('analyze').onclick = async () => {
     videoId = (await request('/api/upload', file, true)).video_id;
     const job = await request('/api/analyze', {video_id: videoId});
     const result = await waitJob(job.job_id);
+    duration = result.duration;
     $('suggestions').replaceChildren();
     $('end').max = $('start').max = result.duration;
     const clips = result.clips.length ? result.clips : [{start:0,end:Math.min(result.duration, 30),text:'Manual selection'}];
@@ -68,12 +73,91 @@ $('analyze').onclick = async () => {
       b.type = 'button';
       b.className = 'suggestion';
       b.textContent = (i+1) + '. ' + clip.start.toFixed(1) + '–' + clip.end.toFixed(1) + 's · ' + clip.text;
+      b.title = clip.reason || 'Adjust the start and end times manually';
       b.onclick = () => choose(clip, b);
       $('suggestions').append(b);
       if (i === 0) choose(clip, b);
     });
     $('resultsPanel').hidden = false;
+    moments = (result.montage || []).map(m => ({...m}));
+    $('montageHint').textContent = moments.length ? (result.montage_basis === 'visual' ? 'These moments surround visual changes. Review them for interest.' : 'Suggested moments share words about a topic. Review the cuts for meaning.') : 'No related moments found automatically. Add selections from the section above.';
+    $('montagePanel').hidden = false;
+    $('montageDownload').hidden = true;
+    drawMoments();
     setStatus(result.clips.length ? 'Highlights ready. Review the suggestions below.' : 'No strong candidates found. Adjust the times manually.');
+  } catch (error) { setStatus(error.message); }
+  finally { setBusy(false); }
+};
+
+function drawMoments() {
+  const container = $('moments');
+  container.replaceChildren();
+  moments.forEach((m, i) => {
+    const row = document.createElement('div');
+    row.className = 'moment';
+    const heading = document.createElement('strong');
+    heading.textContent = 'Moment ' + (i+1);
+    row.append(heading);
+    if (m.text) {
+      const description = document.createElement('p');
+      description.textContent = m.text;
+      row.append(description);
+    }
+    const times = document.createElement('div');
+    times.className = 'times';
+    for (const key of ['start', 'end']) {
+      const label = document.createElement('label');
+      label.textContent = key === 'start' ? 'Start (seconds)' : 'End (seconds)';
+      const input = document.createElement('input');
+      input.type = 'number'; input.min = '0'; input.max = duration; input.step = '0.01';
+      input.value = m[key];
+      input.oninput = () => { m[key] = input.value === '' ? NaN : Number(input.value); $('montageDownload').hidden = true; };
+      label.append(input); times.append(label);
+    }
+    row.append(times);
+    const action = (name, fn, disabled = false) => {
+      const button = document.createElement('button');
+      button.type = 'button'; button.className = 'secondary'; button.textContent = name;
+      button.disabled = disabled; button.onclick = fn; row.append(button);
+    };
+    action('Preview', async () => {
+      try {
+        validateRanges([m], false);
+        previewEnd = m.end; $('source').currentTime = m.start; await $('source').play();
+      } catch (error) { setStatus(error.message); }
+    });
+    const redraw = () => { $('montageDownload').hidden = true; drawMoments(); };
+    action('Up', () => { [moments[i-1], moments[i]] = [moments[i], moments[i-1]]; redraw(); }, i === 0);
+    action('Down', () => { [moments[i+1], moments[i]] = [moments[i], moments[i+1]]; redraw(); }, i === moments.length-1);
+    action('Remove', () => { moments.splice(i, 1); redraw(); });
+    container.append(row);
+  });
+}
+function validateRanges(ranges, joined = true) {
+  if (joined && (ranges.length < 2 || ranges.length > 6)) throw Error('Choose 2–6 moments.');
+  if (ranges.some(m => !Number.isFinite(m.start) || !Number.isFinite(m.end) || m.start < 0 || m.end > duration + .05 || m.end-m.start < 1 || m.end-m.start > 120)) throw Error('Check the moment times. Each must be at least one second.');
+  if (ranges.reduce((sum, m) => sum + m.end-m.start, 0) > 120) throw Error('Joined video must be at most 120 seconds.');
+  const sorted = [...ranges].sort((a,b) => a.start-b.start);
+  if (sorted.some((m,i) => i && m.start < sorted[i-1].end)) throw Error('Moments must not overlap.');
+}
+$('addMoment').onclick = () => {
+  try {
+    const range = interval();
+    validateRanges([...moments, range], false);
+    if (moments.length >= 6) throw Error('You can add up to 6 moments.');
+    moments.push(range); $('montageDownload').hidden = true; drawMoments();
+    setStatus('Selection added to joined video.');
+  } catch (error) { setStatus(error.message); }
+};
+$('exportMontage').onclick = async () => {
+  if (busy || !videoId) return;
+  try {
+    validateRanges(moments);
+    setBusy(true); $('montageDownload').hidden = true;
+    const job = await request('/api/montage', {video_id:videoId, ranges:moments.map(({start,end}) => ({start,end})), layout:$('layout').value, captions:$('captions').checked});
+    const result = await waitJob(job.job_id);
+    $('montageDownload').href = result.download; $('montageDownload').hidden = false;
+    setStatus('Joined video ready to download.');
   } catch (error) { setStatus(error.message); }
   finally { setBusy(false); }
 };

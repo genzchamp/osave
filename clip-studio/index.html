@@ -30,11 +30,21 @@
           <label>End (seconds)<input id="end" type="number" min="1" step="0.01" required></label>
         </div>
         <button id="preview" type="button" class="secondary">Preview selection</button>
+        <button id="addMoment" type="button" class="secondary">Add selection to joined video</button>
         <label>Vertical layout<select id="layout"><option value="fit">Fit full video with dark padding</option><option value="crop">Center crop</option></select></label>
         <label class="check"><input id="captions" type="checkbox" checked> Burn speech captions into video</label>
         <button id="export">Export vertical MP4</button>
       </form>
       <a id="download" hidden>Download clip</a>
+    </section>
+    <section class="card" id="montagePanel" hidden>
+      <h2>3. Join different moments</h2>
+      <p>Review the suggested moments or add your own above. Change the times and order before exporting. Use 2–6 moments, up to 120 seconds total.</p>
+      <p id="montageHint"></p>
+      <div id="moments"></div>
+      <button id="exportMontage" type="button">Export joined video</button>
+      <p id="montageStatus" role="status" aria-live="polite"></p>
+      <a id="montageDownload" hidden>Download joined video</a>
     </section>
   </main>
 </body>

@@ -2,6 +2,7 @@
 import json
 import mimetypes
 import os
+import re
 import shutil
 import subprocess
 import threading
@@ -10,7 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
-from clipping import make_captions, suggest_clips, valid_interval
+from clipping import make_captions, suggest_clips, suggest_montage, valid_interval, valid_montage, visual_moments
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / ".osave-data"
@@ -38,6 +39,18 @@ def run_ffmpeg(args, cwd=None):
 def job_update(job_id, **fields):
     with LOCK:
         JOBS[job_id].update(fields)
+
+
+def detect_visual_changes(source):
+    try:
+        result = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(source),
+                                 "-an", "-vf", "scale=320:-2,select='gt(scene,0.35)',showinfo",
+                                 "-f", "null", os.devnull], capture_output=True, text=True, timeout=7200)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    if result.returncode:
+        return []
+    return [float(t) for t in re.findall(r"pts_time:([\d.]+)", result.stderr)]
 
 
 def run_job(job_id, fn):
@@ -80,8 +93,16 @@ def analyze(video_id):
             segments.append({"start": float(s.start), "end": float(s.end), "text": s.text.strip()})
         duration = float(info.duration)
         clips = suggest_clips(segments)
+        montage = suggest_montage(segments, duration)
+        montage_basis = "speech"
+        if not montage:
+            montage_basis = "visual"
+            job_update(job_id, phase="Looking for visual scene changes")
+            cuts = detect_visual_changes(source)
+            montage = visual_moments(cuts, duration)
         (folder / "analysis.json").write_text(json.dumps({"duration": duration, "segments": segments}, ensure_ascii=False), encoding="utf-8")
-        return {"duration": duration, "language": info.language, "clips": clips}
+        return {"duration": duration, "language": info.language, "clips": clips,
+                "montage": montage, "montage_basis": montage_basis}
     return task
 
 
@@ -105,6 +126,40 @@ def render(video_id, start, end, layout, captions):
                     "-vf", vf, "-r", "30", "-c:v", "libx264", "-preset", "ultrafast",
                     "-crf", "25", "-threads", "2", "-pix_fmt", "yuv420p",
                     "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", "clip.mp4"], cwd=folder)
+        return {"download": f"/api/jobs/{job_id}/download"}
+    return task
+
+
+def render_montage(video_id, ranges, layout, captions):
+    def task(job_id):
+        source = VIDEOS[video_id]
+        analysis = json.loads((source.parent / "analysis.json").read_text(encoding="utf-8"))
+        if not valid_montage(ranges, analysis["duration"]):
+            raise ValueError("Choose 2–6 non-overlapping moments, up to 120 seconds total.")
+        folder = DATA / job_id
+        folder.mkdir()
+        if layout == "crop":
+            base = "scale=720:1280:force_original_aspect_ratio=increase,crop=720:1280,setsar=1"
+        else:
+            base = "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2,setsar=1"
+        names = []
+        for i, part in enumerate(ranges):
+            start, end = float(part["start"]), float(part["end"])
+            vf = base
+            if captions:
+                subtitle = f"captions{i}.ass"
+                (folder / subtitle).write_text(make_captions(analysis["segments"], start, end), encoding="utf-8")
+                vf += ",subtitles=" + subtitle
+            name = f"part{i}.mp4"
+            job_update(job_id, phase=f"Rendering moment {i+1} of {len(ranges)}")
+            run_ffmpeg(["-ss", str(start), "-i", str(source), "-t", str(end-start),
+                        "-map", "0:v:0", "-map", "0:a:0?", "-vf", vf, "-r", "30",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "25", "-threads", "2",
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k", "-ar", "48000", "-ac", "2", name], cwd=folder)
+            names.append(name)
+        (folder / "parts.txt").write_text("".join(f"file '{name}'\n" for name in names), encoding="utf-8")
+        job_update(job_id, phase="Joining moments")
+        run_ffmpeg(["-f", "concat", "-safe", "1", "-i", "parts.txt", "-c", "copy", "-movflags", "+faststart", "clip.mp4"], cwd=folder)
         return {"download": f"/api/jobs/{job_id}/download"}
     return task
 
@@ -177,12 +232,18 @@ class Handler(BaseHTTPRequestHandler):
                 raise ValueError("Choose and upload a video first.")
             if route == "/api/analyze":
                 job_id = start_job(analyze(video_id))
-            elif route == "/api/render":
+            elif route in ("/api/render", "/api/montage"):
                 layout = data.get("layout", "fit")
                 if layout not in ("fit", "crop"):
                     raise ValueError("Choose fit or crop.")
-                start, end = float(data["start"]), float(data["end"])
-                job_id = start_job(render(video_id, start, end, layout, bool(data.get("captions", True))))
+                if route == "/api/montage":
+                    ranges = data["ranges"]
+                    if not isinstance(ranges, list) or not 2 <= len(ranges) <= 6:
+                        raise ValueError("Choose 2–6 moments.")
+                    job_id = start_job(render_montage(video_id, ranges, layout, bool(data.get("captions", True))))
+                else:
+                    start, end = float(data["start"]), float(data["end"])
+                    job_id = start_job(render(video_id, start, end, layout, bool(data.get("captions", True))))
             else:
                 return self.send_json({"error": "Not found."}, 404)
             self.send_json({"job_id": job_id})
